@@ -339,6 +339,35 @@ If this fails, the default OptiX SDK install locations are searched. On Windows 
 
 If OptiX headers cannot be found, compilation will fail.
 
+## Geometry index
+
+On OptiX, `GeometryIndex()` and `gl_GeometryIndexEXT` return `optixGetSbtGASIndex()`. OptiX has no
+device query that returns the index of a build input in a geometry acceleration structure (GAS).
+It returns the SBT GAS index of the hit primitive instead: the sum of the SBT record counts of the
+earlier build inputs (one record for each curve input), plus the SBT index offset of the primitive
+in its own build input (zero when the build input has no `sbtIndexOffsetBuffer`).
+
+The SBT GAS index is the zero-based index of the build input in the GAS when the application builds
+every GAS with these restrictions:
+
+- Each triangle, custom-primitive and sphere build input sets `numSbtRecords` to 1. Curve build
+  inputs always use one SBT record.
+- No build input sets an `sbtIndexOffsetBuffer`.
+
+With this layout, the SBT GAS index matches the D3D12 and Vulkan geometry index, which is the
+position of the geometry description in the bottom-level acceleration structure build. The other
+OptiX mappings in Slang make the same assumption:
+
+- `TraceRay` passes `MultiplierForGeometryContributionToHitGroupIndex` to `optixTrace` as
+  `sbtStride`. OptiX multiplies the SBT GAS index by this stride to select the hit group.
+- `HitObject.GetGeometryIndex()` returns `optixHitObjectGetSbtGASIndex()`.
+
+If an application gives a build input more than one SBT record, or uses an `sbtIndexOffsetBuffer`,
+these functions return the SBT GAS index and not the build-input index. For example, if build
+input 0 has two SBT records, the primitives of build input 1 have SBT GAS index 2 but build-input
+index 1. Such an application can store the build-input index in its hit-group records, and read it
+through an entry-point `uniform` parameter, which Slang loads from `optixGetSbtDataPointer()`.
+
 Limitations
 ===========
 
